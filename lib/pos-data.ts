@@ -1076,10 +1076,49 @@ export async function cancelPOSTableReservation(tableNumber: number): Promise<bo
 
 export async function getPOSCategories(): Promise<POSCategory[]> {
   try {
-    const { data, error } = await supabase.from("categories").select("*").eq("active", true);
+    const { data, error } = await supabase.from("categories").select("*").eq("active", true).order("name");
     if (!error && data && data.length > 0) return data as POSCategory[];
   } catch (e) {}
   return mockCategories;
+}
+
+export async function addPOSCategory(name: string): Promise<POSCategory> {
+  const trimmed = name.trim();
+  const id = `cat_${Date.now()}`;
+  let newCat: POSCategory = {
+    id,
+    name: trimmed,
+    active: true,
+  };
+
+  try {
+    const { data, error } = await supabase
+      .from("categories")
+      .insert({
+        name: trimmed,
+        active: true,
+      })
+      .select("*")
+      .single();
+
+    if (!error && data) {
+      newCat = data as POSCategory;
+    }
+  } catch (e) {}
+
+  if (!mockCategories.some(c => c.id === newCat.id || c.name.toLowerCase() === newCat.name.toLowerCase())) {
+    mockCategories.push(newCat);
+  }
+
+  return newCat;
+}
+
+export async function deletePOSCategory(id: string): Promise<boolean> {
+  mockCategories = mockCategories.filter(c => c.id !== id);
+  try {
+    await supabase.from("categories").delete().eq("id", id);
+  } catch (e) {}
+  return true;
 }
 
 export async function getPOSMenuItems(): Promise<POSMenuItem[]> {

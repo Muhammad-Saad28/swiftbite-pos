@@ -16,12 +16,14 @@ import {
   addPOSMenuItem,
   togglePOSMenuItemAvailability,
   deletePOSMenuItem,
+  addPOSCategory,
+  deletePOSCategory,
   POSMenuItem, 
   POSCategory, 
   POSInventoryItem, 
   POSMenuItemIngredient 
 } from "@/lib/pos-data";
-import { Search, Plus, Edit2, CheckCircle, XCircle, Tag, Layers, Trash2 } from "lucide-react";
+import { Search, Plus, Edit2, CheckCircle, XCircle, Tag, Layers, Trash2, FolderPlus, Image as ImageIcon, Upload, X } from "lucide-react";
 
 export default function AdminMenuPage() {
   const [items, setItems] = useState<POSMenuItem[]>([]);
@@ -36,6 +38,7 @@ export default function AdminMenuPage() {
   const [newCategory, setNewCategory] = useState("");
   const [newPrice, setNewPrice] = useState("");
   const [newDesc, setNewDesc] = useState("");
+  const [newImage, setNewImage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
 
@@ -45,6 +48,13 @@ export default function AdminMenuPage() {
   const [selectedInvId, setSelectedInvId] = useState("");
   const [qtyRequired, setQtyRequired] = useState("");
   const [itemToDelete, setItemToDelete] = useState<POSMenuItem | null>(null);
+
+  // Category Management State
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [newCatName, setNewCatName] = useState("");
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [isAddingCategory, setIsAddingCategory] = useState(false);
+  const [categoryToDelete, setCategoryToDelete] = useState<POSCategory | null>(null);
 
   const refreshData = async () => {
     const [fetchedItems, fetchedCats, fetchedInv] = await Promise.all([
@@ -98,12 +108,14 @@ export default function AdminMenuPage() {
         name: newName.trim(),
         description: newDesc.trim() || null,
         price: priceNum,
+        image: newImage || null,
       });
 
       setIsAddModalOpen(false);
       setNewName("");
       setNewPrice("");
       setNewDesc("");
+      setNewImage(null);
       await refreshData();
     } catch (err: any) {
       setAddError(err?.message || "Failed to add menu item.");
@@ -143,6 +155,41 @@ export default function AdminMenuPage() {
     setIngredients(updated);
   };
 
+  const handleCreateCategory = async () => {
+    if (!newCatName.trim()) {
+      setCategoryError("Please enter a category name.");
+      return;
+    }
+    const exists = categories.some(
+      (c) => c.name.toLowerCase() === newCatName.trim().toLowerCase()
+    );
+    if (exists) {
+      setCategoryError("A category with this name already exists.");
+      return;
+    }
+
+    setIsAddingCategory(true);
+    setCategoryError(null);
+    try {
+      const added = await addPOSCategory(newCatName.trim());
+      setNewCatName("");
+      await refreshData();
+      if (!newCategory) {
+        setNewCategory(added.id);
+      }
+    } catch (err: any) {
+      setCategoryError(err?.message || "Failed to create category.");
+    } finally {
+      setIsAddingCategory(false);
+    }
+  };
+
+  const handleDeleteCategory = async (id: string) => {
+    await deletePOSCategory(id);
+    setCategoryToDelete(null);
+    await refreshData();
+  };
+
   const filteredItems = items.filter((item) => {
     const matchesCat = selectedCategory === "All" || item.category_name === selectedCategory;
     const matchesSearch =
@@ -158,13 +205,23 @@ export default function AdminMenuPage() {
           <h1 className="text-2xl font-black text-white tracking-tight">Menu Management & Recipe Ingredients</h1>
           <p className="text-xs text-zinc-400">Configure menu categories, dish pricing, availability & auto-deduction recipes</p>
         </div>
-        <Button
-          onClick={() => setIsAddModalOpen(true)}
-          className="bg-orange-600 hover:bg-orange-500 font-bold text-xs flex items-center space-x-1"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Add Menu Item</span>
-        </Button>
+        <div className="flex items-center space-x-2">
+          <Button
+            onClick={() => setIsCategoryModalOpen(true)}
+            variant="outline"
+            className="border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 font-bold text-xs flex items-center space-x-1.5"
+          >
+            <FolderPlus className="h-4 w-4 text-orange-400" />
+            <span>Manage Categories</span>
+          </Button>
+          <Button
+            onClick={() => setIsAddModalOpen(true)}
+            className="bg-orange-600 hover:bg-orange-500 font-bold text-xs flex items-center space-x-1"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Add Menu Item</span>
+          </Button>
+        </div>
       </div>
 
       {/* Category Tabs & Search Bar */}
@@ -315,13 +372,98 @@ export default function AdminMenuPage() {
       </Modal>
 
       {/* Add Menu Item Modal */}
-      <Modal isOpen={isAddModalOpen} onClose={() => { setIsAddModalOpen(false); setAddError(null); }} title="Add New Menu Item">
+      <Modal isOpen={isAddModalOpen} onClose={() => { setIsAddModalOpen(false); setAddError(null); setNewImage(null); }} title="Add New Menu Item">
         <div className="space-y-4">
           {addError && (
             <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-400 font-medium">
               {addError}
             </div>
           )}
+
+          {/* Item Photo Upload */}
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+              Item Photo (Optional)
+            </label>
+            <div className="flex items-center space-x-3">
+              {newImage ? (
+                <div className="relative h-20 w-20 rounded-xl overflow-hidden border border-zinc-700 bg-zinc-950 shrink-0 group">
+                  <img src={newImage} alt="Preview" className="h-full w-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => setNewImage(null)}
+                    className="absolute top-1 right-1 p-1 rounded-full bg-black/80 hover:bg-rose-600 text-white transition-colors"
+                    title="Remove image"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ) : (
+                <div className="h-20 w-20 rounded-xl border border-dashed border-zinc-700 bg-zinc-950 flex flex-col items-center justify-center text-zinc-500 shrink-0">
+                  <ImageIcon className="h-6 w-6 mb-1" />
+                  <span className="text-[10px]">No photo</span>
+                </div>
+              )}
+
+              <div className="flex-1">
+                <input
+                  type="file"
+                  id="menu-item-photo"
+                  accept="image/png, image/jpeg, image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      if (file.size > 5 * 1024 * 1024) {
+                        setAddError("Image size must be under 5MB.");
+                        return;
+                      }
+                      const reader = new FileReader();
+                      reader.onload = (event) => {
+                        const img = new Image();
+                        img.onload = () => {
+                          // Resize client-side to max 800x800 for optimal loading speed and storage
+                          const canvas = document.createElement("canvas");
+                          let width = img.width;
+                          let height = img.height;
+                          const maxDim = 800;
+                          if (width > maxDim || height > maxDim) {
+                            if (width > height) {
+                              height = Math.round((height * maxDim) / width);
+                              width = maxDim;
+                            } else {
+                              width = Math.round((width * maxDim) / height);
+                              height = maxDim;
+                            }
+                          }
+                          canvas.width = width;
+                          canvas.height = height;
+                          const ctx = canvas.getContext("2d");
+                          ctx?.drawImage(img, 0, 0, width, height);
+                          const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.82);
+                          setNewImage(compressedDataUrl);
+                          setAddError(null);
+                        };
+                        img.src = event.target?.result as string;
+                      };
+                      reader.readAsDataURL(file);
+                    }
+                  }}
+                />
+                <label
+                  htmlFor="menu-item-photo"
+                  className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200 cursor-pointer transition-colors"
+                >
+                  <Upload className="h-3.5 w-3.5 text-orange-400" />
+                  <span>{newImage ? "Change Photo" : "Upload Photo"}</span>
+                </label>
+                <p className="text-[11px] text-zinc-500 mt-1">
+                  Supports JPG, PNG, WEBP (auto-compressed for fast POS loading)
+                </p>
+              </div>
+            </div>
+          </div>
+
           <Input
             label="Item Name"
             placeholder="e.g. Chicken Karahi"
@@ -451,6 +593,142 @@ export default function AdminMenuPage() {
           <div className="flex justify-end pt-2">
             <Button size="sm" variant="ghost" onClick={() => setRecipeMenuItem(null)}>
               Close
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Category Management Modal */}
+      <Modal
+        isOpen={isCategoryModalOpen}
+        onClose={() => {
+          setIsCategoryModalOpen(false);
+          setCategoryError(null);
+          setNewCatName("");
+        }}
+        title="Manage Product Categories"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-zinc-400">
+            Create and organize product categories. Categories are stored in the database and appear across Admin, Cashier, and Waiter terminals.
+          </p>
+
+          {/* Add Category Form */}
+          <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-2">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              New Category Name
+            </label>
+            <div className="flex gap-2">
+              <Input
+                placeholder="e.g. Desserts, Beverages, Seafood..."
+                value={newCatName}
+                onChange={(e) => {
+                  setNewCatName(e.target.value);
+                  if (categoryError) setCategoryError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleCreateCategory();
+                  }
+                }}
+                className="bg-zinc-900 border-zinc-800 text-xs flex-1"
+              />
+              <Button
+                size="sm"
+                onClick={handleCreateCategory}
+                disabled={isAddingCategory || !newCatName.trim()}
+                className="bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs shrink-0 px-4"
+              >
+                <Plus className="h-4 w-4 mr-1" />
+                <span>{isAddingCategory ? "Adding..." : "Add"}</span>
+              </Button>
+            </div>
+            {categoryError && (
+              <p className="text-xs text-rose-400 font-medium pt-1">{categoryError}</p>
+            )}
+          </div>
+
+          {/* Existing Categories List */}
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">
+              Existing Categories ({categories.length})
+            </label>
+            <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+              {categories.map((cat) => {
+                const count = items.filter((i) => i.category_id === cat.id || i.category_name === cat.name).length;
+                return (
+                  <div
+                    key={cat.id}
+                    className="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-between text-xs hover:border-zinc-700 transition-colors"
+                  >
+                    <div className="flex items-center space-x-2">
+                      <Tag className="h-3.5 w-3.5 text-orange-400" />
+                      <span className="font-bold text-zinc-100">{cat.name}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800">
+                        {count} {count === 1 ? "item" : "items"}
+                      </span>
+                    </div>
+
+                    <button
+                      onClick={() => setCategoryToDelete(cat)}
+                      title={`Delete category ${cat.name}`}
+                      className="p-1 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition-colors"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-2 border-t border-zinc-800">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setIsCategoryModalOpen(false);
+                setCategoryError(null);
+                setNewCatName("");
+              }}
+            >
+              Done
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Delete Category Confirmation Modal */}
+      <Modal
+        isOpen={!!categoryToDelete}
+        onClose={() => setCategoryToDelete(null)}
+        title="Delete Category"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-zinc-300">
+            Are you sure you want to delete category{" "}
+            <span className="font-bold text-white">"{categoryToDelete?.name}"</span>?
+          </p>
+          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-400 font-medium">
+            ⚠️ This category will be removed from Supabase and POS options. Dishes in this category won't be deleted, but will become unassigned.
+          </div>
+          <div className="flex justify-end space-x-2 pt-2 border-t border-zinc-800">
+            <Button variant="ghost" size="sm" onClick={() => setCategoryToDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => {
+                if (categoryToDelete) {
+                  handleDeleteCategory(categoryToDelete.id);
+                }
+              }}
+              className="font-bold flex items-center space-x-1.5"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span>Delete Category</span>
             </Button>
           </div>
         </div>
