@@ -1688,7 +1688,32 @@ export async function addItemsToPOSOrder(
   if (!additionalItems || additionalItems.length === 0) return true;
 
   const target = mockOrders.find(o => o.id === orderId);
-  const existingItems = target?.items || [];
+  let existingItems: { menu_item_id: string; menu_item_name?: string; quantity: number; price: number; notes?: string | null }[] = target?.items || [];
+  let existingNotes = target?.notes || null;
+  let existingStatus = target?.status;
+
+  // Always fetch latest order items from Supabase if available so we never lose items after a reload or cross-terminal order
+  try {
+    const { data: orderData, error: orderError } = await supabase
+      .from("orders")
+      .select("status, notes, order_items(*, menu_items(name))")
+      .eq("id", orderId)
+      .single();
+
+    if (!orderError && orderData) {
+      existingStatus = orderData.status || existingStatus;
+      existingNotes = orderData.notes ?? existingNotes;
+      if (Array.isArray(orderData.order_items) && orderData.order_items.length > 0) {
+        existingItems = orderData.order_items.map((oi: any) => ({
+          menu_item_id: oi.menu_item_id,
+          menu_item_name: oi.menu_items?.name || oi.menu_item_name || "Item",
+          quantity: oi.quantity,
+          price: oi.price,
+          notes: oi.notes || null,
+        }));
+      }
+    }
+  } catch (e) {}
 
   // Merge items or append
   const combinedItemsMap = new Map<string, { menu_item_id: string; menu_item_name: string; quantity: number; price: number; notes?: string | null }>();
@@ -1722,15 +1747,15 @@ export async function addItemsToPOSOrder(
 
   const mergedItems = Array.from(combinedItemsMap.values());
   const updatedNotes = additionalNotes
-    ? target?.notes ? `${target.notes} | ${additionalNotes}` : additionalNotes
-    : target?.notes || undefined;
+    ? existingNotes ? `${existingNotes} | ${additionalNotes}` : additionalNotes
+    : existingNotes || undefined;
 
   const result = await updatePOSOrderItems(orderId, mergedItems, updatedNotes);
 
   // If order was in preparing or accepted state, keep it active so kitchen sees the addition
   if (result) {
-    if (target && (target.status === "ready" || target.status === "served")) {
-      target.status = "preparing";
+    if (existingStatus === "ready" || existingStatus === "served") {
+      if (target) target.status = "preparing";
       try {
         await supabase.from("orders").update({ status: "preparing" }).eq("id", orderId);
       } catch (e) {}
