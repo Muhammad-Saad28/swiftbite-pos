@@ -157,14 +157,11 @@ export default function CashierDashboardPage() {
       )
     );
 
-    // Calculate items that need preparation
-    const pendingItems = getKitchenPendingItems(order);
-    const hasPendingOnly = pendingItems.length > 0 && pendingItems.length < (order.items || []).length;
-
+    // Show all order items when opening the KOT from the order card
     setSelectedKitchenOrder({
       ...order,
-      items: hasPendingOnly ? pendingItems : order.items,
-      is_addition: hasPendingOnly,
+      items: order.items,
+      is_addition: false,
       kitchen_started_at: order.kitchen_started_at || startedTime,
     });
     await refreshData();
