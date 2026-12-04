@@ -60,6 +60,7 @@ export default function CashierPOSRegisterPage() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [deliveryCharges, setDeliveryCharges] = useState("");
 
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -168,6 +169,7 @@ export default function CashierPOSRegisterPage() {
       customer_name: customerName || null,
       customer_phone: customerPhone || null,
       delivery_address: orderType === "delivery" ? deliveryAddress : null,
+      delivery_charges: orderType === "delivery" ? Math.max(0, Number(deliveryCharges) || 0) : 0,
       notes,
       items: cart.map((c) => ({
         menu_item_id: c.item.id.includes("_") ? c.item.id.split("_")[0] : c.item.id,
@@ -423,13 +425,24 @@ export default function CashierPOSRegisterPage() {
                 className="text-xs"
               />
               {orderType === "delivery" && (
-                <Input
-                  label="Delivery Address"
-                  placeholder="House #, Street, Block, Area..."
-                  value={deliveryAddress}
-                  onChange={(e) => setDeliveryAddress(e.target.value)}
-                  className="text-xs"
-                />
+                <>
+                  <Input
+                    label="Delivery Address"
+                    placeholder="House #, Street, Block, Area..."
+                    value={deliveryAddress}
+                    onChange={(e) => setDeliveryAddress(e.target.value)}
+                    className="text-xs"
+                  />
+                  <Input
+                    label="Delivery Charges (Rs.)"
+                    type="number"
+                    min="0"
+                    placeholder="e.g. 150"
+                    value={deliveryCharges}
+                    onChange={(e) => setDeliveryCharges(e.target.value)}
+                    className="text-xs"
+                  />
+                </>
               )}
             </div>
 
@@ -489,10 +502,18 @@ export default function CashierPOSRegisterPage() {
                 <span>Subtotal:</span>
                 <span className="text-white">Rs. {subtotal}</span>
               </div>
+              {orderType === "delivery" && (Number(deliveryCharges) || 0) > 0 && (
+                <div className="flex justify-between text-zinc-400">
+                  <span>Delivery Charges:</span>
+                  <span className="text-white">Rs. {Number(deliveryCharges) || 0}</span>
+                </div>
+              )}
 
               <div className="pt-2 border-t border-zinc-800 flex justify-between items-baseline font-sans">
                 <span className="font-black text-white text-sm">TOTAL AMOUNT:</span>
-                <span className="text-xl font-black text-orange-400 font-mono">Rs. {total}</span>
+                <span className="text-xl font-black text-orange-400 font-mono">
+                  Rs. {total + (orderType === "delivery" ? Math.max(0, Number(deliveryCharges) || 0) : 0)}
+                </span>
               </div>
             </div>
 

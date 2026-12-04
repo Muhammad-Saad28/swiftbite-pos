@@ -428,6 +428,16 @@ export function ReceiptModal({ isOpen, onClose, order }: ReceiptModalProps) {
               </div>
             )}
 
+            {order.order_type === "delivery" &&
+              (order.delivery_charges || Math.max(0, order.total - (order.subtotal - calcDiscountValue))) > 0 && (
+                <div className="flex justify-between text-black font-black">
+                  <span>Delivery Charges:</span>
+                  <span>
+                    Rs. {(order.delivery_charges || Math.max(0, order.total - (order.subtotal - calcDiscountValue))).toLocaleString()}
+                  </span>
+                </div>
+              )}
+
             {/* Total Highlight */}
             <div className="pt-2 flex justify-between items-baseline">
               <div>

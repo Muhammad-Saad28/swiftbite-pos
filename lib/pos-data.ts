@@ -59,6 +59,7 @@ export interface POSOrder {
   customer_name?: string | null;
   customer_phone?: string | null;
   delivery_address?: string | null;
+  delivery_charges?: number;
   notes: string | null;
   created_at: string;
   completed_at: string | null;
@@ -190,10 +191,18 @@ export interface PizzaSizeOption {
 export function isPizzaItem(item: { name?: string; category_name?: string }): boolean {
   if (!item) return false;
   const rawName = (item.name || "").toLowerCase();
-  // Exclude burgers (e.g. "Pizza Burger") so they are treated as standard items with no size selection
-  if (rawName.includes("burger")) return false;
-
   const cat = (item.category_name || "").toLowerCase();
+  // Exclude burgers and deals/combos so they are treated as standard items with no pizza size selection
+  if (
+    rawName.includes("burger") ||
+    rawName.includes("deal") ||
+    rawName.includes("combo") ||
+    cat.includes("deal") ||
+    cat.includes("combo")
+  ) {
+    return false;
+  }
+
   const name = rawName.replace(/[^a-z0-9]/g, "");
   return (
     cat.includes("pizza") ||
@@ -1493,13 +1502,15 @@ export async function createPOSOrder(order: {
   customer_name?: string | null;
   customer_phone?: string | null;
   delivery_address?: string | null;
+  delivery_charges?: number;
   notes?: string | null;
   items: { menu_item_id: string; menu_item_name: string; quantity: number; price: number; notes?: string | null }[];
 }): Promise<POSOrder> {
   const orderType = order.order_type || "dine_in";
   const subtotal = order.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
   const tax = 0;
-  const total = subtotal + tax;
+  const deliveryCharges = orderType === "delivery" ? Math.max(0, Number(order.delivery_charges) || 0) : 0;
+  const total = subtotal + tax + deliveryCharges;
   const nextNum = mockOrders.length + 1;
   const orderId = (1000 + nextNum).toString();
 
@@ -1520,6 +1531,7 @@ export async function createPOSOrder(order: {
     customer_name: order.customer_name || null,
     customer_phone: order.customer_phone || null,
     delivery_address: order.delivery_address || null,
+    delivery_charges: deliveryCharges,
     notes: order.notes || null,
     created_at: new Date().toISOString(),
     completed_at: null,

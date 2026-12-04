@@ -160,8 +160,35 @@ export default function AdminDashboardPage() {
     o => o.status !== "cancelled" && o.status !== "rejected"
   );
 
+  // Calculate Today's Business Day Window (12:00 PM to 4:00 AM next day)
+  const businessDayStart = new Date(now);
+  const businessDayEnd = new Date(now);
+  if (now.getHours() < 4) {
+    // Between 12:00 AM and 3:59 AM: belongs to yesterday's 12:00 PM - today's 4:00 AM shift
+    businessDayStart.setDate(businessDayStart.getDate() - 1);
+    businessDayStart.setHours(12, 0, 0, 0);
+    businessDayEnd.setHours(4, 0, 0, 0);
+  } else {
+    // From 4:00 AM onwards: counts today's 12:00 PM - tomorrow's 4:00 AM shift (0 between 4 AM and 12 PM)
+    businessDayStart.setHours(12, 0, 0, 0);
+    businessDayEnd.setDate(businessDayEnd.getDate() + 1);
+    businessDayEnd.setHours(4, 0, 0, 0);
+  }
+
   const todayRevenue = orders
-    .filter(o => o.status === "completed" || o.status === "served" || o.status === "ready" || o.status === "preparing" || o.status === "accepted")
+    .filter(o => {
+      if (
+        o.status !== "completed" &&
+        o.status !== "served" &&
+        o.status !== "ready" &&
+        o.status !== "preparing" &&
+        o.status !== "accepted"
+      ) {
+        return false;
+      }
+      const d = new Date(o.created_at);
+      return !isNaN(d.getTime()) && d >= businessDayStart && d < businessDayEnd;
+    })
     .reduce((sum, o) => sum + o.total, 0);
 
   const thisMonthRevenue = validOrders
